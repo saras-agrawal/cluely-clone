@@ -5,6 +5,20 @@ If you’re looking for a hosted desktop recording API, consider checking out [R
 
 [Cluely](https://cluely.com) - The invisible desktop assistant that provides real-time insights, answers, and support during meetings, interviews, presentations, and professional conversations.
 
+## Attribution
+
+This repository is based on [Prat011/free-cluely](https://github.com/Prat011/free-cluely). Credit for the original Electron app, core overlay workflow, screenshot analysis flow, and baseline Gemini/Ollama support goes to the original Free Cluely authors and contributors.
+
+This repo contains additional local changes for live voice Q&A, OpenAI transcription, and Windows system-audio capture.
+
+## What We Added
+
+- Live Q&A mode: continuously records mic + system audio in short chunks, transcribes speech, detects question-like phrases, and posts live answers into the chat.
+- Mic + system audio capture: records microphone audio and Windows system audio loopback, then mixes them into one stream.
+- Audio fallback handling: if the mixed audio has no detected speech, the app falls back to mic-only and system-audio-only recordings.
+- OpenAI transcription path: uses `gpt-4o-mini-transcribe` by default for voice transcription while keeping Ollama for local answer generation.
+- Faster local model defaults: optimized Ollama settings for short, direct answers and defaulted local generation to `llama3.2:1b`.
+- Chat integration: spoken questions appear in the chat with concise answers, including live detected questions.
 
 ## 🚀 Quick Start Guide
 
@@ -43,9 +57,13 @@ npm install
    **For Ollama (Local/Private AI):**
    ```env
    USE_OLLAMA=true
-   OLLAMA_MODEL=llama3.2
+   OLLAMA_MODEL=llama3.2:1b
    OLLAMA_URL=http://localhost:11434
+   OPENAI_API_KEY=your_openai_api_key_here
+   OPENAI_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
    ```
+
+   Voice features use OpenAI for transcription and Ollama for answers in local mode. Your OpenAI key is read from `.env`; do not commit that file.
    
    - Save the file
 
@@ -171,8 +189,9 @@ If you see other errors:
 
 ### **Audio Intelligence**
 - Process audio files and recordings
-- Real-time transcription and analysis
-- Perfect for meeting notes and content review
+- Live Q&A mode for mic + system audio
+- Real-time transcription, question detection, and concise answers in chat
+- Useful for meetings, interviews, and content review
 
 ### **Contextual Chat**
 - Chat with AI about anything you see on screen
