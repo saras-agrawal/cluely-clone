@@ -159,6 +159,10 @@ export class ProcessingHelper {
     return this.llmHelper.analyzeAudioFromBase64(data, mimeType);
   }
 
+  public async transcribeAudioBase64(data: string, mimeType: string) {
+    return this.llmHelper.transcribeAudioFromBase64(data, mimeType);
+  }
+
   // Add audio file processing method
   public async processAudioFile(filePath: string) {
     return this.llmHelper.analyzeAudioFile(filePath);

@@ -40,7 +40,8 @@ declare global {
       onDebugError: (callback: (error: string) => void) => () => void
 
       // Audio Processing
-      analyzeAudioFromBase64: (data: string, mimeType: string) => Promise<{ text: string; timestamp: number }>
+      analyzeAudioFromBase64: (data: string, mimeType: string) => Promise<{ text: string; transcript?: string; timestamp: number }>
+      transcribeAudioFromBase64: (data: string, mimeType: string) => Promise<{ transcript: string; timestamp: number }>
       analyzeAudioFile: (path: string) => Promise<{ text: string; timestamp: number }>
 
       moveWindowLeft: () => Promise<void>

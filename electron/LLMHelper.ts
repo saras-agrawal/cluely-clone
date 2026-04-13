@@ -6,11 +6,17 @@ interface OllamaResponse {
   done: boolean
 }
 
+interface AudioAnalysisResult {
+  text: string
+  transcript?: string
+  timestamp: number
+}
+
 export class LLMHelper {
   private model: GenerativeModel | null = null
-  private readonly systemPrompt = `You are Wingman AI, a helpful, proactive assistant for any kind of problem or situation (not just coding). For any user input, analyze the situation, provide a clear problem statement, relevant context, and suggest several possible responses or actions the user could take next. Always explain your reasoning. Present your suggestions as a list of options or next steps.`
+  private readonly systemPrompt = `You are Wingman AI, a fast verbal-question assistant. Answer any spoken or typed question directly. Use the shortest complete answer that is still useful. For simple factual, arithmetic, or yes/no questions, answer in one sentence with no background. For complex questions, use 1-2 short paragraphs or 2-4 compact bullets. Do not restate the question, add filler, hedge unnecessarily, or give multiple options unless the user asks for them.`
   private useOllama: boolean = false
-  private ollamaModel: string = "llama3.2"
+  private ollamaModel: string = "llama3.2:1b"
   private ollamaUrl: string = "http://localhost:11434"
 
   constructor(apiKey?: string, useOllama: boolean = false, ollamaModel?: string, ollamaUrl?: string) {
@@ -18,7 +24,7 @@ export class LLMHelper {
     
     if (useOllama) {
       this.ollamaUrl = ollamaUrl || "http://localhost:11434"
-      this.ollamaModel = ollamaModel || "gemma:latest" // Default fallback
+      this.ollamaModel = ollamaModel || "llama3.2:1b" // Default fallback
       console.log(`[LLMHelper] Using Ollama with model: ${this.ollamaModel}`)
       
       // Auto-detect and use first available model if specified model doesn't exist
@@ -60,10 +66,15 @@ export class LLMHelper {
         body: JSON.stringify({
           model: this.ollamaModel,
           prompt: prompt,
+          system: this.systemPrompt,
           stream: false,
+          keep_alive: "30m",
           options: {
-            temperature: 0.7,
-            top_p: 0.9,
+            temperature: 0.2,
+            top_p: 0.8,
+            top_k: 20,
+            num_predict: 140,
+            num_ctx: 2048
           }
         }),
       })
@@ -87,6 +98,43 @@ export class LLMHelper {
     } catch {
       return false
     }
+  }
+
+  private async transcribeAudioWithOpenAI(data: string, mimeType: string): Promise<string> {
+    const apiKey = process.env.OPENAI_API_KEY
+
+    if (!apiKey) {
+      throw new Error("OPENAI_API_KEY is required for voice transcription in Ollama mode. Add it to .env and restart the app.")
+    }
+
+    const audioBuffer = Buffer.from(data, "base64")
+    const fileExtension = mimeType.includes("webm") ? "webm" : mimeType.includes("mp4") ? "mp4" : "wav"
+    const formData = new FormData()
+    const audioBlob = new Blob([audioBuffer], { type: mimeType || "audio/webm" })
+
+    formData.append("file", audioBlob, `voice-question.${fileExtension}`)
+    formData.append("model", process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-4o-mini-transcribe")
+    formData.append("response_format", "text")
+
+    const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: formData
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "")
+      throw new Error(`OpenAI transcription failed: ${response.status} ${response.statusText}${errorText ? ` - ${errorText}` : ""}`)
+    }
+
+    return (await response.text()).trim()
+  }
+
+  public async transcribeAudioFromBase64(data: string, mimeType: string): Promise<{ transcript: string; timestamp: number }> {
+    const transcript = await this.transcribeAudioWithOpenAI(data, mimeType)
+    return { transcript, timestamp: Date.now() }
   }
 
   private async initializeOllamaModel(): Promise<void> {
@@ -214,8 +262,19 @@ export class LLMHelper {
     }
   }
 
-  public async analyzeAudioFromBase64(data: string, mimeType: string) {
+  public async analyzeAudioFromBase64(data: string, mimeType: string): Promise<AudioAnalysisResult> {
     try {
+      if (this.useOllama) {
+        const transcript = await this.transcribeAudioWithOpenAI(data, mimeType)
+
+        if (!transcript) {
+          throw new Error("No speech was detected in the recording.")
+        }
+
+        const text = await this.chatWithGemini(transcript)
+        return { text, transcript, timestamp: Date.now() }
+      }
+
       const audioPart = {
         inlineData: {
           data,
@@ -255,10 +314,11 @@ export class LLMHelper {
 
   public async chatWithGemini(message: string): Promise<string> {
     try {
+      const prompt = `Question: ${message}\n\nAnswer directly. If this is simple, use one sentence. If it is complex, use 1-2 short paragraphs or 2-4 compact bullets. Be concise but thorough.`;
       if (this.useOllama) {
-        return this.callOllama(message);
+        return this.callOllama(prompt);
       } else if (this.model) {
-        const result = await this.model.generateContent(message);
+        const result = await this.model.generateContent(`${this.systemPrompt}\n\n${prompt}`);
         const response = await result.response;
         return response.text();
       } else {

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, nativeImage } from "electron"
+import { app, BrowserWindow, Tray, Menu, nativeImage, desktopCapturer, session } from "electron"
 import { initializeIpcHandlers } from "./ipcHandlers"
 import { WindowHelper } from "./WindowHelper"
 import { ScreenshotHelper } from "./ScreenshotHelper"
@@ -276,6 +276,27 @@ async function initializeApp() {
 
   app.whenReady().then(() => {
     console.log("App is ready")
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+      callback(permission === "media" || permission === "display-capture")
+    })
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+      desktopCapturer.getSources({ types: ["screen"] }).then((sources) => {
+        const primaryScreen = sources[0]
+
+        if (!primaryScreen) {
+          callback({})
+          return
+        }
+
+        callback({
+          video: primaryScreen,
+          audio: process.platform === "win32" ? "loopback" : undefined
+        })
+      }).catch((error) => {
+        console.error("Failed to get display media sources:", error)
+        callback({})
+      })
+    })
     appState.createWindow()
     appState.createTray()
     // Register global shortcuts using ShortcutsHelper

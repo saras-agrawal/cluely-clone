@@ -88,11 +88,41 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
 
   const handleChatSend = async () => {
     if (!chatInput.trim()) return
-    setChatMessages((msgs) => [...msgs, { role: "user", text: chatInput }])
+    const message = chatInput
+    setChatMessages((msgs) => [...msgs, { role: "user", text: message }])
     setChatLoading(true)
     setChatInput("")
     try {
-      const response = await window.electronAPI.invoke("gemini-chat", chatInput)
+      const response = await window.electronAPI.invoke("gemini-chat", message)
+      setChatMessages((msgs) => [...msgs, { role: "gemini", text: response }])
+    } catch (err) {
+      setChatMessages((msgs) => [...msgs, { role: "gemini", text: "Error: " + String(err) }])
+    } finally {
+      setChatLoading(false)
+      chatInputRef.current?.focus()
+    }
+  }
+
+  const handleVoiceAnswer = (transcript: string, answer: string) => {
+    const message = transcript.trim()
+    if (!message) return
+
+    setIsChatOpen(true)
+    setChatMessages((msgs) => [...msgs, { role: "user", text: message }])
+    setChatMessages((msgs) => [...msgs, { role: "gemini", text: answer }])
+    chatInputRef.current?.focus()
+  }
+
+  const handleLiveQuestion = async (question: string) => {
+    const message = question.trim()
+    if (!message) return
+
+    setIsChatOpen(true)
+    setChatMessages((msgs) => [...msgs, { role: "user", text: message }])
+    setChatLoading(true)
+
+    try {
+      const response = await window.electronAPI.invoke("gemini-chat", message)
       setChatMessages((msgs) => [...msgs, { role: "gemini", text: response }])
     } catch (err) {
       setChatMessages((msgs) => [...msgs, { role: "gemini", text: "Error: " + String(err) }])
@@ -240,7 +270,10 @@ const Queue: React.FC<QueueProps> = ({ setView }) => {
               screenshots={screenshots}
               onTooltipVisibilityChange={handleTooltipVisibilityChange}
               onChatToggle={handleChatToggle}
+              onChatOpen={() => setIsChatOpen(true)}
               onSettingsToggle={handleSettingsToggle}
+              onVoiceAnswer={handleVoiceAnswer}
+              onLiveQuestion={handleLiveQuestion}
             />
           </div>
           {/* Conditional Settings Interface */}

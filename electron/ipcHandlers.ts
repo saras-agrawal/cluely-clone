@@ -81,6 +81,16 @@ export function initializeIpcHandlers(appState: AppState): void {
     }
   })
 
+  ipcMain.handle("transcribe-audio-base64", async (event, data: string, mimeType: string) => {
+    try {
+      const result = await appState.processingHelper.transcribeAudioBase64(data, mimeType)
+      return result
+    } catch (error: any) {
+      console.error("Error in transcribe-audio-base64 handler:", error)
+      throw error
+    }
+  })
+
   // IPC handler for analyzing audio from file path
   ipcMain.handle("analyze-audio-file", async (event, path: string) => {
     try {
